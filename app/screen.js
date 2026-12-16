@@ -1,7 +1,7 @@
 // Primary-display frames as JPEG base64, small enough for a live session.
 const { desktopCapturer, screen } = require("electron");
 
-async function capturePrimary({ width = 1280, quality = 58 } = {}) {
+async function capturePrimary({ width = 1600, quality = 58 } = {}) {
   const display = screen.getPrimaryDisplay();
   const size = {
     width: Math.round(display.bounds.width),
