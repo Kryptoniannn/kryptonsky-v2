@@ -93,6 +93,8 @@ test("model steps pass the same shape checks", () => {
   validateSteps([{ action: "wait" }]);
   validateSteps([
     { action: "move", x: 10, y: 20 },
+    { action: "click", x: 500, y: 250 },
+    { action: "scroll", dy: 300, x: 100, y: 200 },
     { action: "press", text: "alt+f4" },
   ]);
   for (const bad of [

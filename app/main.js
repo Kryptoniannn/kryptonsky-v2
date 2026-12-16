@@ -235,13 +235,20 @@ if (!app.requestSingleInstanceLock()) {
         return "";
       case "click":
       case "double_click":
-      case "right_click":
+      case "right_click": {
+        // A click with coordinates goes to that point, not wherever the
+        // pointer happens to be.
+        if (step.x != null && step.y != null)
+          input.move(screenPoint(step.x, step.y));
         input.click(
           step.action === "right_click" ? "right" : "left",
           step.action === "double_click" ? 2 : 1,
         );
         return "";
+      }
       case "scroll":
+        if (step.x != null && step.y != null)
+          input.move(screenPoint(step.x, step.y));
         input.scroll(step.dy);
         return "";
       case "type":
@@ -263,7 +270,10 @@ if (!app.requestSingleInstanceLock()) {
         mark(step.text, step.x, step.y);
         return "";
       case "numbers":
-        return numbersStep(step);
+        return numbersStep({
+          command: step.number ? "click" : "show",
+          number: step.number,
+        });
       case "move":
         input.move(screenPoint(step.x, step.y));
         return "";

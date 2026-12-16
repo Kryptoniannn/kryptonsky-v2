@@ -201,6 +201,7 @@ function validateSteps(steps) {
     "type",
     "label",
     "drag",
+    "numbers",
     "wait",
     "hide",
     "log",
@@ -241,6 +242,12 @@ function validateSteps(steps) {
       )
     )
       throw Error("Missing drag points");
+    if (
+      step.action === "numbers" &&
+      step.number != null &&
+      !(Number.isInteger(step.number) && step.number >= 1 && step.number <= 60)
+    )
+      throw Error("Invalid number");
   }
   return steps;
 }
@@ -250,7 +257,7 @@ const number = { type: "number", minimum: 0, maximum: 1000 };
 // The declaration a model sees for the desktop tool.
 const toolDeclaration = {
   name: "desktop",
-  description: `Perform 1-${MAX_STEPS} ordered desktop actions per call and inspect the new screen before the next batch. Positions use 0 to 1000 on each axis with the origin at the top left. Use drag to draw a stroke or select a range by holding the button from x,y to x2,y2. Use focus to bring an already running app to the front and open to start one.`,
+  description: `Perform 1-${MAX_STEPS} ordered desktop actions per call and inspect the new screen before the next batch. Positions use 0 to 1000 on each axis with the origin at the top left. Click with x,y at the center of the target; click without coordinates uses the pointer. Use drag to draw a stroke or select a range by holding the button from x,y to x2,y2. Use focus to bring an already running app to the front and open to start one.`,
   parameters: {
     type: "object",
     required: ["steps"],
@@ -277,6 +284,7 @@ const toolDeclaration = {
                 "type",
                 "label",
                 "drag",
+                "numbers",
                 "wait",
                 "hide",
               ],
@@ -297,6 +305,13 @@ const toolDeclaration = {
             dy: {
               type: "integer",
               description: "Scroll amount. Positive down.",
+            },
+            number: {
+              type: "integer",
+              minimum: 1,
+              maximum: 60,
+              description:
+                "With action numbers: leave out to show the badges, or give the badge number to click it.",
             },
           },
         },
