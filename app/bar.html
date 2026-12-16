@@ -18,8 +18,20 @@
         />
         <p id="status" role="status"></p>
       </div>
+      <button id="mic" type="button" title="Listen with Gemini Live">🎤</button>
+      <button id="gear" type="button" title="Settings">⚙</button>
       <button id="stop" type="button" title="Hide (Esc)">✕</button>
     </main>
+    <section id="settings" class="settings" hidden>
+      <label for="key">Gemini API key</label>
+      <input id="key" type="password" autocomplete="off" placeholder="Paste a key to replace the saved one" />
+      <label for="model">Live model</label>
+      <input id="model" type="text" autocomplete="off" spellcheck="false" />
+      <div class="row">
+        <button id="save" type="button">Save</button>
+        <span id="saved"></span>
+      </div>
+    </section>
     <script src="bar.js"></script>
   </body>
 </html>

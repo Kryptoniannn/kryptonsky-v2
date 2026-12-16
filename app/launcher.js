@@ -94,6 +94,58 @@ function chooseApp(query, rows) {
   return null;
 }
 
+// Bring an already running window to the front. Fixed script; the app name
+// travels on stdin only.
+const FOCUS_SCRIPT = `
+$ErrorActionPreference = 'Stop'
+$query = [Console]::In.ReadToEnd().Trim()
+if (!$query) { exit 1 }
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public class SkyFront {
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int cmd);
+  [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool BringWindowToTop(IntPtr h);
+}
+'@
+$hit = Get-Process | Where-Object { $_.MainWindowHandle -ne 0 -and ($_.ProcessName -like "*$query*" -or $_.MainWindowTitle -like "*$query*") } | Select-Object -First 1
+if (!$hit) { exit 2 }
+$h = $hit.MainWindowHandle
+if ([SkyFront]::IsIconic($h)) { [void][SkyFront]::ShowWindow($h, 9) }
+if (![SkyFront]::SetForegroundWindow($h)) { [void][SkyFront]::BringWindowToTop($h) }
+exit 0
+`;
+
+function focusApp(name) {
+  const query = tidy(name);
+  if (!query) return Promise.reject(Error("Unsupported app"));
+  if (process.platform !== "win32")
+    return Promise.reject(
+      Error("Focusing apps is available on Windows in this release."),
+    );
+  return new Promise((resolve, reject) => {
+    const child = execFile(
+      path.join(
+        process.env.SystemRoot || "C:\\Windows",
+        "System32",
+        "WindowsPowerShell",
+        "v1.0",
+        "powershell.exe",
+      ),
+      ["-NoProfile", "-NonInteractive", "-Command", FOCUS_SCRIPT],
+      { windowsHide: true, timeout: 15000 },
+      (error) => {
+        if (!error) return resolve();
+        if (error.code === 2) return reject(Error(name + " is not running."));
+        reject(Error("Could not bring " + name + " to the front."));
+      },
+    );
+    child.stdin.end(query + "\n");
+  });
+}
+
 async function openApp(name) {
   const query = tidy(name);
   if (FOLDERS.has(query)) {
@@ -121,4 +173,4 @@ async function openApp(name) {
   await startProgram("explorer.exe", ["shell:AppsFolder\\" + match.AppID]);
 }
 
-module.exports = { chooseApp, listStartApps, openApp };
+module.exports = { chooseApp, focusApp, listStartApps, openApp };

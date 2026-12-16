@@ -219,6 +219,63 @@ function validateSteps(steps) {
   return steps;
 }
 
+const number = { type: "number", minimum: 0, maximum: 1000 };
+
+// The declaration a model sees for the desktop tool.
+const toolDeclaration = {
+  name: "desktop",
+  description: `Perform 1-${MAX_STEPS} ordered desktop actions per call and inspect the new screen before the next batch. Positions use 0 to 1000 on each axis with the origin at the top left. Use drag to draw a stroke or select a range by holding the button from x,y to x2,y2. Use focus to bring an already running app to the front and open to start one.`,
+  parameters: {
+    type: "object",
+    required: ["steps"],
+    properties: {
+      steps: {
+        type: "array",
+        minItems: 1,
+        maxItems: MAX_STEPS,
+        items: {
+          type: "object",
+          required: ["action"],
+          properties: {
+            action: {
+              type: "string",
+              enum: [
+                "open",
+                "focus",
+                "move",
+                "click",
+                "double_click",
+                "right_click",
+                "scroll",
+                "press",
+                "type",
+                "label",
+                "drag",
+                "wait",
+                "hide",
+              ],
+            },
+            x: number,
+            y: number,
+            x2: number,
+            y2: number,
+            app: {
+              type: "string",
+              description: "App display name for open or focus.",
+            },
+            text: {
+              type: "string",
+              description:
+                "Text to type, a key chord for press (for example ctrl+s, alt+f4, f5) or a label.",
+            },
+            dy: { type: "integer", description: "Scroll amount. Positive down." },
+          },
+        },
+      },
+    },
+  },
+};
+
 module.exports = {
   APPS,
   FOLDERS,
@@ -227,5 +284,6 @@ module.exports = {
   chordParts,
   isSupportedChord,
   parseLocal,
+  toolDeclaration,
   validateSteps,
 };

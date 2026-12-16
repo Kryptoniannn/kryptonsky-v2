@@ -26,7 +26,7 @@ body {
   -webkit-app-region: drag;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   margin: 10px;
   padding: 10px 12px;
   border-radius: 22px;
@@ -72,7 +72,7 @@ body {
   text-overflow: ellipsis;
 }
 
-#stop {
+.bar button {
   -webkit-app-region: no-drag;
   width: 34px;
   height: 34px;
@@ -84,7 +84,64 @@ body {
   cursor: pointer;
 }
 
-#stop:hover {
+.bar button:hover {
   color: var(--ink);
   border-color: var(--accent);
+}
+
+.settings {
+  -webkit-app-region: no-drag;
+  margin: 0 10px 10px;
+  padding: 12px;
+  border-radius: 16px;
+  background: #0b1a14;
+  border: 1px solid var(--edge);
+  display: grid;
+  gap: 6px;
+}
+
+.settings[hidden] {
+  display: none;
+}
+
+.settings label {
+  font-size: 12px;
+  color: var(--dim);
+}
+
+.settings input {
+  width: 100%;
+  padding: 7px 9px;
+  border-radius: 9px;
+  border: 1px solid var(--edge);
+  background: var(--field);
+  color: var(--ink);
+  font-size: 13px;
+  outline: none;
+}
+
+.settings input:focus {
+  border-color: var(--accent);
+}
+
+.settings .row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.settings button {
+  padding: 6px 14px;
+  border-radius: 9px;
+  border: 1px solid var(--edge);
+  background: var(--accent);
+  color: #04120c;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+#saved {
+  font-size: 12px;
+  color: var(--accent);
 }

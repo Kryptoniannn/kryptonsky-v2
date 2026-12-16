@@ -15,7 +15,8 @@
     "node": ">=22.13.0"
   },
   "dependencies": {
-    "koffi": "^3.5.0"
+    "koffi": "^3.5.0",
+    "ws": "^8.23.2"
   },
   "devDependencies": {
     "electron": "^45.7.0"
