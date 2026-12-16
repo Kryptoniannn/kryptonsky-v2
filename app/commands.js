@@ -163,6 +163,12 @@ function parseLocal(raw) {
       x2: Math.min(1000, +match[3]),
       y2: Math.min(1000, +match[4]),
     };
+  if (/^show (?:the )?numbers$/i.test(text))
+    return { action: "numbers", command: "show" };
+  if (/^hide (?:the )?numbers$/i.test(text))
+    return { action: "numbers", command: "hide" };
+  if ((match = /^click (?:number )?(\d{1,2})$/i.exec(text)))
+    return { action: "numbers", command: "click", number: +match[1] };
   if (/^double\s*click$/i.test(text)) return { action: "double_click" };
   if (/^right\s*click$/i.test(text)) return { action: "right_click" };
   if (/^click$/i.test(text)) return { action: "click" };

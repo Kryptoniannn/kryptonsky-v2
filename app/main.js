@@ -14,6 +14,7 @@ const config = require("./config");
 const input = require("./input");
 const { focusApp, openApp } = require("./launcher");
 const { parseLocal, toolDeclaration, validateSteps } = require("./commands");
+const { invokeControl, listControls } = require("./controls");
 const { GeminiLive, callResponse } = require("./gemini");
 const { capturePrimary } = require("./screen");
 const instructions = require("./prompt");
@@ -26,6 +27,8 @@ if (!app.requestSingleInstanceLock()) {
   let tray;
   let overlayTimer;
   let session;
+  let numbers = null;
+  let numbersTimer;
 
   const area = () => screen.getPrimaryDisplay().workArea;
   const tell = (text) => bar?.webContents.send("status", text);
@@ -109,6 +112,60 @@ if (!app.requestSingleInstanceLock()) {
     overlayTimer = setTimeout(() => overlay?.hide(), 7000);
   }
 
+  function clearNumbers() {
+    numbers = null;
+    clearTimeout(numbersTimer);
+    overlay?.webContents.send("numbers", []);
+  }
+
+  function showNumbers() {
+    if (!overlay || !numbers) return;
+    overlay.setBounds(screen.getPrimaryDisplay().bounds);
+    overlay.showInactive();
+    overlay.webContents.send(
+      "numbers",
+      numbers.items.map((item, index) => ({
+        n: index + 1,
+        x: Math.round(item.x + 8),
+        y: Math.round(item.y + 8),
+      })),
+    );
+  }
+
+  // Number badges over the front window's controls. A number is only valid
+  // for the next twenty seconds and only for the list it was drawn from.
+  async function numbersStep(step) {
+    if (step.command === "show") {
+      const items = await listControls();
+      if (!items.length)
+        return "No numbered controls were found in the front window.";
+      numbers = { items, expires: Date.now() + 20000 };
+      showNumbers();
+      clearTimeout(numbersTimer);
+      numbersTimer = setTimeout(clearNumbers, 20000);
+      return "Say or type a number, or “hide numbers”.";
+    }
+    if (step.command === "hide") {
+      clearNumbers();
+      return "Numbers hidden.";
+    }
+    if (step.command === "click") {
+      const item =
+        numbers && Date.now() < numbers.expires
+          ? numbers.items[step.number - 1]
+          : null;
+      if (!item) return "No matching number. Try “show numbers”.";
+      const reply = await invokeControl(step.number, item.name);
+      clearNumbers();
+      if (reply.click) {
+        input.move({ x: reply.x, y: reply.y });
+        input.click("left", 1);
+      }
+      return "Clicked " + item.name + ".";
+    }
+    return "Unknown numbers command.";
+  }
+
   function makeTray() {
     const icon = nativeImage.createFromPath(
       path.join(__dirname, "..", "assets", "icon.png"),
@@ -160,6 +217,8 @@ if (!app.requestSingleInstanceLock()) {
       case "label":
         mark(step.text, step.x, step.y);
         return "";
+      case "numbers":
+        return numbersStep(step);
       case "move":
         input.move(screenPoint(step.x, step.y));
         return "";
@@ -236,6 +295,7 @@ if (!app.requestSingleInstanceLock()) {
       onInterrupt: () => bar?.webContents.send("interrupt"),
       onCalls: (calls) => answerCalls(calls),
       onEnd: () => {
+        clearInterval(live.timer);
         if (session === live) session = null;
         tell("Gemini session ended.");
       },
@@ -248,10 +308,19 @@ if (!app.requestSingleInstanceLock()) {
       session = null;
       return { ok: false, status: error.message };
     }
-    try {
-      live.frame(await capturePrimary());
-    } catch {}
-    return { ok: true, status: "Listening with Gemini Live." };
+    // Live screen: the model sees the screen about once a second while the
+    // session is open, so it can follow changes without asking first.
+    const sendFrame = async () => {
+      try {
+        live.frame(await capturePrimary());
+      } catch {}
+    };
+    await sendFrame();
+    live.timer = setInterval(() => {
+      if (session !== live) return clearInterval(live.timer);
+      sendFrame();
+    }, 1000);
+    return { ok: true, status: "Listening with Gemini Live · screen shared" };
   }
 
   async function answerCalls(calls) {
@@ -277,6 +346,7 @@ if (!app.requestSingleInstanceLock()) {
   ipcMain.handle("run", (_event, text) => run(String(text ?? "")));
   ipcMain.handle("session-start", () => startSession());
   ipcMain.handle("session-stop", () => {
+    clearInterval(session?.timer);
     session?.close();
     session = null;
     return { status: "Stopped listening." };
@@ -316,6 +386,7 @@ if (!app.requestSingleInstanceLock()) {
 
   app.on("window-all-closed", () => {});
   app.on("will-quit", () => {
+    clearInterval(session?.timer);
     session?.close();
     globalShortcut.unregisterAll();
   });

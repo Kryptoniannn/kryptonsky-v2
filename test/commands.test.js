@@ -61,6 +61,24 @@ test("press, type, label, scroll and hide parse exactly", () => {
     dy: 3000,
   });
   assert.deepEqual(parseLocal("click"), { action: "click" });
+  assert.deepEqual(parseLocal("show numbers"), {
+    action: "numbers",
+    command: "show",
+  });
+  assert.deepEqual(parseLocal("hide the numbers"), {
+    action: "numbers",
+    command: "hide",
+  });
+  assert.deepEqual(parseLocal("click 3"), {
+    action: "numbers",
+    command: "click",
+    number: 3,
+  });
+  assert.deepEqual(parseLocal("click number 12"), {
+    action: "numbers",
+    command: "click",
+    number: 12,
+  });
   assert.deepEqual(parseLocal("double click"), { action: "double_click" });
   assert.deepEqual(parseLocal("right click"), { action: "right_click" });
   assert.deepEqual(parseLocal("hide"), { action: "hide" });
