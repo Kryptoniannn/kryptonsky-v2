@@ -56,7 +56,13 @@ function Visit($node, $depth) {
 }
 Visit $start 0
 if ($req.op -eq 'list') {
-  ConvertTo-Json -InputObject @($rows) -Compress -Depth 4
+  $box = $start.Current.BoundingRectangle
+  $payload = [pscustomobject]@{
+    title = $start.Current.Name
+    window = [pscustomobject]@{ x = [int]$box.X; y = [int]$box.Y; w = [int]$box.Width; h = [int]$box.Height }
+    rows = @($rows)
+  }
+  ConvertTo-Json -InputObject $payload -Compress -Depth 5
   exit 0
 }
 if ($req.op -eq 'invoke') {
@@ -183,8 +189,24 @@ function probe(request, { run = execFile, env = process.env } = {}) {
   });
 }
 
+// { window: rect of the front window or null, rows: usable controls }
+function normalizeSnapshot(value) {
+  const rows = normalizeRows(value?.rows);
+  const box = value?.window;
+  const window =
+    box &&
+    [box.x, box.y, box.w, box.h].every((n) => Number.isFinite(n)) &&
+    box.w > 0 &&
+    box.h > 0
+      ? { x: box.x, y: box.y, w: box.w, h: box.h }
+      : null;
+  const title =
+    typeof value?.title === "string" ? value.title.slice(0, 120) : "";
+  return { title, window, rows };
+}
+
 async function listControls(options) {
-  return normalizeRows(
+  return normalizeSnapshot(
     await probe({ op: "list", pid: process.pid }, options),
   );
 }
@@ -204,4 +226,10 @@ async function invokeControl(index, name, options) {
   throw Error("That control did not accept the action.");
 }
 
-module.exports = { cleanName, invokeControl, listControls, normalizeRows };
+module.exports = {
+  cleanName,
+  invokeControl,
+  listControls,
+  normalizeRows,
+  normalizeSnapshot,
+};

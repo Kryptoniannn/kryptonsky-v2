@@ -20,6 +20,7 @@ const { invokeControl, listControls } = require("./controls");
 const { GeminiLive, callArguments, callResponse } = require("./gemini");
 const { capturePrimary } = require("./screen");
 const { askReview } = require("./review-window");
+const { snapToControl, snapToTitleBar } = require("./snap");
 const { describe, shouldAsk } = require("./policy");
 const workflows = require("./workflows");
 const instructions = require("./prompt");
@@ -51,7 +52,11 @@ if (!app.requestSingleInstanceLock()) {
 
   function showBar() {
     placeBar();
+    // Windows can drop the topmost flag while the window is hidden, so it
+    // is re-asserted every time the bar comes back.
+    bar.setAlwaysOnTop(true, "floating");
     bar.show();
+    bar.moveTop();
     bar.focus();
   }
 
@@ -142,7 +147,7 @@ if (!app.requestSingleInstanceLock()) {
   // for the next twenty seconds and only for the list it was drawn from.
   async function numbersStep(step) {
     if (step.command === "show") {
-      const items = await listControls();
+      const { rows: items } = await listControls();
       if (!items.length)
         return "No numbered controls were found in the front window.";
       numbers = { items, expires: Date.now() + 20000 };
@@ -322,49 +327,46 @@ if (!app.requestSingleInstanceLock()) {
   // The model estimates coordinates from a small screenshot, so a click is
   // snapped to the real control under (or very near) the point when Windows
   // exposes one. The list is cached briefly to keep clicks responsive.
-  let controlCache = { at: 0, items: [] };
+  let controlCache = { at: 0, snapshot: { window: null, rows: [] } };
   async function frontControls() {
-    if (performance.now() - controlCache.at < 4000) return controlCache.items;
-    const items = await listControls().catch(() => []);
-    controlCache = { at: performance.now(), items };
-    return items;
+    if (performance.now() - controlCache.at < 4000)
+      return controlCache.snapshot;
+    const snapshot = await listControls().catch(() => ({
+      window: null,
+      rows: [],
+    }));
+    controlCache = { at: performance.now(), snapshot };
+    return snapshot;
   }
   async function snapPoint(point) {
-    const items = await frontControls();
-    const inside = items
-      .filter(
-        (item) =>
-          point.x >= item.x &&
-          point.x <= item.x + item.w &&
-          point.y >= item.y &&
-          point.y <= item.y + item.h,
-      )
-      .sort((a, b) => a.w * a.h - b.w * b.h);
-    if (inside.length) {
-      const best = inside[0];
-      return {
-        x: Math.round(best.x + best.w / 2),
-        y: Math.round(best.y + best.h / 2),
-        name: best.name,
-      };
-    }
-    const near = items
-      .map((item) => ({
-        item,
-        d: Math.hypot(
-          item.x + item.w / 2 - point.x,
-          item.y + item.h / 2 - point.y,
-        ),
-      }))
-      .filter(({ d }) => d <= 60)
-      .sort((a, b) => a.d - b.d);
-    if (!near.length) return null;
-    const { item } = near[0];
-    return {
-      x: Math.round(item.x + item.w / 2),
-      y: Math.round(item.y + item.h / 2),
-      name: item.name,
-    };
+    const snapshot = await frontControls();
+    // Caption buttons first: many windows (Notepad included) never expose
+    // them to accessibility, and a toolbar button just below the title bar
+    // must not steal a click meant for Maximize or Close.
+    return (
+      snapToTitleBar(snapshot.window, point) ??
+      snapToControl(snapshot.rows, point)
+    );
+  }
+
+  // Exact positions of the front window's controls as text, so the model
+  // does not have to guess x,y from a compressed screenshot.
+  async function controlHint() {
+    const { rows: items } = await frontControls().catch(() => ({ rows: [] }));
+    if (!items.length) return "";
+    const { width, height } = screen.getPrimaryDisplay().bounds;
+    const rows = items
+      .slice(0, 24)
+      .map((item) => [
+        item.role,
+        item.name.slice(0, 40),
+        Math.round(((item.x + item.w / 2) / width) * 1000),
+        Math.round(((item.y + item.h / 2) / height) * 1000),
+      ]);
+    return (
+      "\nControls in the front window as [role, name, x, y] (0-1000): " +
+      JSON.stringify(rows)
+    );
   }
 
   // True when the two JPEG frames differ beyond JPEG noise.
@@ -578,6 +580,7 @@ if (!app.requestSingleInstanceLock()) {
             output += framesDiffer(before, after)
               ? " The screen changed."
               : " No visible screen change: the action may not have worked.";
+          output += await controlHint();
         }
       } catch (error) {
         output = "Rejected: " + error.message;

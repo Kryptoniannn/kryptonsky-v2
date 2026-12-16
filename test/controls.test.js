@@ -56,18 +56,22 @@ test("only known roles with real rectangles survive", () => {
 });
 
 test("listing and invoking map the helper replies", async () => {
-  const rows = await listControls({
-    run: fakeRun([
-      { name: "Save", role: "button", x: 1, y: 2, w: 30, h: 20 },
-    ]),
+  const snapshot = await listControls({
+    run: fakeRun({
+      window: { x: 100, y: 50, w: 800, h: 600 },
+      rows: [{ name: "Save", role: "button", x: 1, y: 2, w: 30, h: 20 }],
+    }),
   });
-  assert.equal(rows.length, 1);
+  assert.equal(snapshot.rows.length, 1);
+  assert.deepEqual(snapshot.window, { x: 100, y: 50, w: 800, h: 600 });
   assert.deepEqual(
     await invokeControl(1, "Save", { run: fakeRun({ done: true }) }),
     { done: true },
   );
   assert.deepEqual(
-    await invokeControl(1, "Save", { run: fakeRun({ click: true, x: 5, y: 6 }) }),
+    await invokeControl(1, "Save", {
+      run: fakeRun({ click: true, x: 5, y: 6 }),
+    }),
     { click: true, x: 5, y: 6 },
   );
   await assert.rejects(

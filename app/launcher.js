@@ -44,7 +44,8 @@ function listStartApps() {
       ],
       { windowsHide: true, timeout: 15000, maxBuffer: 8 * 1024 * 1024 },
       (error, stdout) => {
-        if (error) return reject(Error("Could not read the installed app list."));
+        if (error)
+          return reject(Error("Could not read the installed app list."));
         try {
           const rows = JSON.parse(stdout);
           resolve(Array.isArray(rows) ? rows : rows ? [rows] : []);
@@ -105,16 +106,41 @@ using System;
 using System.Runtime.InteropServices;
 public class SkyFront {
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int cmd);
   [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
   [DllImport("user32.dll")] public static extern bool BringWindowToTop(IntPtr h);
+  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  [DllImport("user32.dll")] public static extern bool AttachThreadInput(uint attach, uint attachTo, bool on);
+  [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
 }
 '@
 $hit = Get-Process | Where-Object { $_.MainWindowHandle -ne 0 -and ($_.ProcessName -like "*$query*" -or $_.MainWindowTitle -like "*$query*") } | Select-Object -First 1
 if (!$hit) { exit 2 }
 $h = $hit.MainWindowHandle
 if ([SkyFront]::IsIconic($h)) { [void][SkyFront]::ShowWindow($h, 9) }
-if (![SkyFront]::SetForegroundWindow($h)) { [void][SkyFront]::BringWindowToTop($h) }
+[void][SkyFront]::BringWindowToTop($h)
+[void][SkyFront]::SetForegroundWindow($h)
+if ([SkyFront]::GetForegroundWindow() -ne $h) {
+  # Share the input state of the foreground thread so Windows allows the
+  # switch, then detach again.
+  $fore = [SkyFront]::GetForegroundWindow()
+  $forePid = [uint32]0
+  $targetPid = [uint32]0
+  $foreThread = [SkyFront]::GetWindowThreadProcessId($fore, [ref]$forePid)
+  $targetThread = [SkyFront]::GetWindowThreadProcessId($h, [ref]$targetPid)
+  [void][SkyFront]::AttachThreadInput($foreThread, $targetThread, $true)
+  [void][SkyFront]::SetForegroundWindow($h)
+  [void][SkyFront]::AttachThreadInput($foreThread, $targetThread, $false)
+}
+if ([SkyFront]::GetForegroundWindow() -ne $h) {
+  # Windows refuses SetForegroundWindow for a background process. A tap of
+  # Alt releases that restriction, then try once more.
+  [SkyFront]::keybd_event(0x12, 0, 0, [UIntPtr]::Zero)
+  [SkyFront]::keybd_event(0x12, 0, 2, [UIntPtr]::Zero)
+  [void][SkyFront]::SetForegroundWindow($h)
+}
+if ([SkyFront]::GetForegroundWindow() -ne $h) { exit 3 }
 exit 0
 `;
 
@@ -139,6 +165,13 @@ function focusApp(name) {
       (error) => {
         if (!error) return resolve();
         if (error.code === 2) return reject(Error(name + " is not running."));
+        if (error.code === 3)
+          return reject(
+            Error(
+              name +
+                " could not be brought to the front. Click its taskbar icon instead.",
+            ),
+          );
         reject(Error("Could not bring " + name + " to the front."));
       },
     );
@@ -153,7 +186,10 @@ async function openApp(name) {
     if (error) throw Error("Could not open the " + query + " folder.");
     return;
   }
-  if (!APPS.has(query) && !/^[\p{L}\p{N}][\p{L}\p{N} .&'’+\-()]{1,63}$/u.test(query))
+  if (
+    !APPS.has(query) &&
+    !/^[\p{L}\p{N}][\p{L}\p{N} .&'’+\-()]{1,63}$/u.test(query)
+  )
     throw Error("Unsupported app");
   const fixed = FIXED.get(query);
   if (fixed && process.platform === "win32") {
