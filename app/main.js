@@ -302,7 +302,7 @@ if (!app.requestSingleInstanceLock()) {
   ipcMain.on("hide", () => bar?.hide());
 
   app.whenReady().then(() => {
-    config.load();
+    config.migrate();
     makeBar();
     makeOverlay();
     makeTray();

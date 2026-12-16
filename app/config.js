@@ -50,4 +50,23 @@ function setApiKey(value) {
 
 const model = () => load().model || "gemini-4-live";
 
-module.exports = { apiKey, load, model, save, setApiKey };
+// The earlier KryptonSky builds kept a Gemini key in preferences.json inside
+// the same user-data folder. Carry it over once, still encrypted.
+function migrate() {
+  const current = load();
+  if (current.apiKey) return current;
+  try {
+    const legacy = JSON.parse(
+      fs.readFileSync(path.join(app.getPath("userData"), "preferences.json"), "utf8"),
+    );
+    const changes = {};
+    if (typeof legacy.geminiSecret === "string" && legacy.geminiSecret)
+      changes.apiKey = "enc:" + legacy.geminiSecret;
+    if (typeof legacy.models?.gemini === "string" && legacy.models.gemini)
+      changes.model = legacy.models.gemini;
+    if (Object.keys(changes).length) return save(changes);
+  } catch {}
+  return current;
+}
+
+module.exports = { apiKey, load, migrate, model, save, setApiKey };
