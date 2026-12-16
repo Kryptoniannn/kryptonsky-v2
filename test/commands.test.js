@@ -1,0 +1,86 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const {
+  canonicalChord,
+  isSupportedChord,
+  parseLocal,
+  validateSteps,
+} = require("../app/commands");
+
+test("open accepts plain app names and folders, never paths or executables", () => {
+  for (const [input, name] of [
+    ["open calculator", "calculator"],
+    ["open the calculator app", "calculator"],
+    ["Open my Downloads folder", "downloads"],
+    ["open Adobe Illustrator", "adobe illustrator"],
+  ])
+    assert.deepEqual(parseLocal(input), { action: "open", app: name }, input);
+  for (const input of [
+    "open",
+    "open C:\\Apps\\Code.exe",
+    "open https://example.com",
+    "open ../secret",
+  ])
+    assert.equal(parseLocal(input), null, input);
+});
+
+test("chords are normalized and checked against one key table", () => {
+  for (const [input, expected] of [
+    ["Ctrl+S", "ctrl+s"],
+    ["control + shift + t", "ctrl+shift+t"],
+    ["cmd+return", "primary+enter"],
+    ["win+spacebar", "meta+space"],
+    ["option+arrowleft", "alt+left"],
+  ])
+    assert.equal(canonicalChord(input), expected, input);
+  for (const ok of ["f5", "alt+f4", "ctrl+shift+f12", "insert", "shift+insert"])
+    assert.equal(isSupportedChord(ok), true, ok);
+  for (const bad of ["f13", "shift", "ctrl++a", "a+b", "hyper+a", "__proto__"])
+    assert.equal(isSupportedChord(bad), false, bad);
+});
+
+test("press, type, label, scroll and hide parse exactly", () => {
+  assert.deepEqual(parseLocal("press ctrl+s"), {
+    action: "press",
+    text: "ctrl+s",
+  });
+  assert.deepEqual(parseLocal("type Hello, world"), {
+    action: "type",
+    text: "Hello, world",
+  });
+  assert.deepEqual(parseLocal("label Look here"), {
+    action: "label",
+    text: "Look here",
+    x: 500,
+    y: 400,
+  });
+  assert.deepEqual(parseLocal("scroll down"), { action: "scroll", dy: 600 });
+  assert.deepEqual(parseLocal("scroll up 200"), { action: "scroll", dy: -200 });
+  assert.deepEqual(parseLocal("scroll down 99999"), {
+    action: "scroll",
+    dy: 3000,
+  });
+  assert.deepEqual(parseLocal("click"), { action: "click" });
+  assert.deepEqual(parseLocal("double click"), { action: "double_click" });
+  assert.deepEqual(parseLocal("right click"), { action: "right_click" });
+  assert.deepEqual(parseLocal("hide"), { action: "hide" });
+  assert.equal(parseLocal("write a poem"), null);
+  assert.equal(parseLocal("click and type"), null);
+});
+
+test("model steps pass the same shape checks", () => {
+  validateSteps([{ action: "wait" }]);
+  validateSteps([
+    { action: "move", x: 10, y: 20 },
+    { action: "press", text: "alt+f4" },
+  ]);
+  for (const bad of [
+    [],
+    [{ action: "run_shell" }],
+    [{ action: "move", x: 2000, y: 0 }],
+    [{ action: "press", text: "hyper+a" }],
+    [{ action: "open", app: "C:\\Apps\\Code.exe" }],
+    [{ action: "drag", x: 1, y: 2 }],
+  ])
+    assert.throws(() => validateSteps(bad), Error, JSON.stringify(bad));
+});

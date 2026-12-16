@@ -1,0 +1,90 @@
+:root {
+  color-scheme: dark;
+  --ink: #f2f7f4;
+  --dim: #9db4a8;
+  --field: #0d1f18;
+  --edge: #1d3a2e;
+  --accent: #10b981;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: transparent;
+  font-family: "Segoe UI", system-ui, sans-serif;
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+.bar {
+  -webkit-app-region: drag;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 10px;
+  padding: 10px 12px;
+  border-radius: 22px;
+  background: linear-gradient(160deg, #0b1a14, #07130f);
+  border: 1px solid var(--edge);
+  box-shadow: 0 14px 34px rgb(0 0 0 / 45%);
+}
+
+.logo {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  pointer-events: none;
+}
+
+.field {
+  -webkit-app-region: no-drag;
+  flex: 1;
+  min-width: 0;
+}
+
+#prompt {
+  width: 100%;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--ink);
+  font-size: 16px;
+  padding: 4px 0;
+}
+
+#prompt::placeholder {
+  color: var(--dim);
+}
+
+#status {
+  margin: 2px 0 0;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#stop {
+  -webkit-app-region: no-drag;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid var(--edge);
+  background: var(--field);
+  color: var(--dim);
+  font-size: 14px;
+  cursor: pointer;
+}
+
+#stop:hover {
+  color: var(--ink);
+  border-color: var(--accent);
+}
