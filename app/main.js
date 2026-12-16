@@ -32,7 +32,7 @@ if (!app.requestSingleInstanceLock()) {
   let tray;
   let overlayTimer;
   let session;
-  let lastCall = "";
+  let recentCalls = [];
   let numbers = null;
   let numbersTimer;
 
@@ -238,9 +238,21 @@ if (!app.requestSingleInstanceLock()) {
       case "right_click":
       case "middle_click": {
         // A click with coordinates goes to that point, not wherever the
-        // pointer happens to be.
-        if (step.x != null && step.y != null)
-          input.move(screenPoint(step.x, step.y));
+        // pointer happens to be, and snaps onto the real control there.
+        if (step.x != null && step.y != null) {
+          const raw = screenPoint(step.x, step.y);
+          const snapped = await snapPoint(raw);
+          if (snapped) {
+            log.info("click snapped", {
+              name: snapped.name,
+              from: [raw.x, raw.y],
+              to: [snapped.x, snapped.y],
+            });
+            input.move(snapped);
+          } else {
+            input.move(raw);
+          }
+        }
         const button =
           step.action === "right_click"
             ? "right"
@@ -299,6 +311,82 @@ if (!app.requestSingleInstanceLock()) {
       }
       default:
         throw Error("Unsupported action: " + String(step.action));
+    }
+  }
+
+  // The model estimates coordinates from a small screenshot, so a click is
+  // snapped to the real control under (or very near) the point when Windows
+  // exposes one. The list is cached briefly to keep clicks responsive.
+  let controlCache = { at: 0, items: [] };
+  async function frontControls() {
+    if (performance.now() - controlCache.at < 4000) return controlCache.items;
+    const items = await listControls().catch(() => []);
+    controlCache = { at: performance.now(), items };
+    return items;
+  }
+  async function snapPoint(point) {
+    const items = await frontControls();
+    const inside = items
+      .filter(
+        (item) =>
+          point.x >= item.x &&
+          point.x <= item.x + item.w &&
+          point.y >= item.y &&
+          point.y <= item.y + item.h,
+      )
+      .sort((a, b) => a.w * a.h - b.w * b.h);
+    if (inside.length) {
+      const best = inside[0];
+      return {
+        x: Math.round(best.x + best.w / 2),
+        y: Math.round(best.y + best.h / 2),
+        name: best.name,
+      };
+    }
+    const near = items
+      .map((item) => ({
+        item,
+        d: Math.hypot(
+          item.x + item.w / 2 - point.x,
+          item.y + item.h / 2 - point.y,
+        ),
+      }))
+      .filter(({ d }) => d <= 60)
+      .sort((a, b) => a.d - b.d);
+    if (!near.length) return null;
+    const { item } = near[0];
+    return {
+      x: Math.round(item.x + item.w / 2),
+      y: Math.round(item.y + item.h / 2),
+      name: item.name,
+    };
+  }
+
+  // True when the two JPEG frames differ beyond JPEG noise.
+  function framesDiffer(base64A, base64B) {
+    try {
+      const a = nativeImage
+        .createFromBuffer(Buffer.from(base64A, "base64"))
+        .toBitmap();
+      const b = nativeImage
+        .createFromBuffer(Buffer.from(base64B, "base64"))
+        .toBitmap();
+      if (a.length !== b.length) return true;
+      const limit = Math.ceil((a.length / 4) * 0.002);
+      let different = 0;
+      for (let i = 0; i < a.length; i += 4) {
+        if (
+          Math.abs(a[i] - b[i]) +
+            Math.abs(a[i + 1] - b[i + 1]) +
+            Math.abs(a[i + 2] - b[i + 2]) >
+            60 &&
+          ++different > limit
+        )
+          return true;
+      }
+      return false;
+    } catch {
+      return true;
     }
   }
 
@@ -440,17 +528,27 @@ if (!app.requestSingleInstanceLock()) {
     const responses = [];
     for (const call of calls) {
       let output;
+      let after = null;
       try {
         const args = callArguments(call);
-        // The same call twice in a row already ran: never repeat input.
         const signature = call.name + ":" + JSON.stringify(args);
         log.info("tool call", { call: signature.slice(0, 300) });
-        if (signature === lastCall)
+        // A call already made twice in this stretch gets no third run.
+        recentCalls.push(signature);
+        if (recentCalls.length > 8) recentCalls.shift();
+        const repeats = recentCalls.filter((item) => item === signature).length;
+        if (repeats > 2)
           output =
-            "This action already ran. Do not repeat it; check the screen.";
+            "This action already ran twice. Do something different or check the screen.";
         else {
-          lastCall = signature;
+          const before = await capturePrimary().catch(() => null);
           output = (await runSteps(args.steps ?? args)) || "Done";
+          after = await capturePrimary().catch(() => null);
+          // Real evidence for the model instead of its own optimism.
+          if (before && after)
+            output += framesDiffer(before, after)
+              ? " The screen changed."
+              : " No visible screen change: the action may not have worked.";
         }
       } catch (error) {
         output = "Rejected: " + error.message;
@@ -460,7 +558,7 @@ if (!app.requestSingleInstanceLock()) {
     }
     if (session !== live) return;
     try {
-      live.frame(await capturePrimary());
+      live.frame(after ?? (await capturePrimary()));
     } catch {}
     live.results(responses);
   }
