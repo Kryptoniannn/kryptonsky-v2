@@ -13,4 +13,5 @@ contextBridge.exposeInMainWorld("krypton", {
   onStatus: (callback) =>
     ipcRenderer.on("status", (_event, text) => callback(text)),
   onInterrupt: (callback) => ipcRenderer.on("interrupt", () => callback()),
+  onSettings: (callback) => ipcRenderer.on("settings", () => callback()),
 });

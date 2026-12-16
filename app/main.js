@@ -17,6 +17,9 @@ const { parseLocal, toolDeclaration, validateSteps } = require("./commands");
 const { invokeControl, listControls } = require("./controls");
 const { GeminiLive, callResponse } = require("./gemini");
 const { capturePrimary } = require("./screen");
+const { askReview } = require("./review-window");
+const { describe, shouldAsk } = require("./policy");
+const workflows = require("./workflows");
 const instructions = require("./prompt");
 
 if (!app.requestSingleInstanceLock()) {
@@ -172,18 +175,50 @@ if (!app.requestSingleInstanceLock()) {
     );
     tray = new Tray(icon.resize({ width: 16, height: 16 }));
     tray.setToolTip("KryptonSky");
-    tray.setContextMenu(
+    const menu = () =>
       Menu.buildFromTemplate([
         { label: "Show KryptonSky", click: showBar },
+        {
+          label: "Settings…",
+          click: () => {
+            showBar();
+            bar?.webContents.send("settings");
+          },
+        },
+        {
+          label: session ? "Stop listening" : "Listening off",
+          enabled: !!session,
+          click: () => {
+            clearInterval(session?.timer);
+            session?.close();
+            session = null;
+            tell("Stopped listening.");
+          },
+        },
         { type: "separator" },
         { label: "Quit KryptonSky", click: () => app.quit() },
-      ]),
-    );
+      ]);
+    tray.setContextMenu(menu());
+    tray.on("right-click", () => tray.setContextMenu(menu()));
     tray.on("click", toggleBar);
   }
 
-  // One desktop step, shared by typed commands and model tool calls.
-  async function executeStep(step) {
+  // Ask before a sensitive action unless the saved mode allows it.
+  async function gate(step) {
+    const mode = config.load().reviewMode;
+    if (!shouldAsk(mode === "clicks" || mode === "never" ? mode : "all", step))
+      return;
+    const allowed = await askReview({
+      title: "Review this action",
+      detail: describe(step),
+    });
+    if (!allowed) throw Error("Action cancelled by the user.");
+  }
+
+  // One desktop step, shared by typed commands and model tool calls. What the
+  // person typed themselves runs directly; model and replay steps are gated.
+  async function executeStep(step, { review = true } = {}) {
+    if (review) await gate(step);
     switch (step.action) {
       case "open":
         await openApp(step.app);
@@ -253,10 +288,41 @@ if (!app.requestSingleInstanceLock()) {
   }
 
   async function run(text) {
+    // Workflows come first: their names could otherwise look like app names.
+    const flow =
+      /^(save|run|delete) workflow\s+([\w-]+)(?::\s*([\s\S]+))?$/i.exec(text);
+    if (flow) {
+      try {
+        const [, verb, name, body] = flow.map((part) =>
+          typeof part === "string" ? part.trim() : part,
+        );
+        if (verb.toLowerCase() === "save") {
+          const count = workflows.define(name, body);
+          return { status: `Saved workflow ${name} with ${count} steps.` };
+        }
+        if (verb.toLowerCase() === "delete") {
+          workflows.remove(name);
+          return { status: `Deleted workflow ${name}.` };
+        }
+        const steps = workflows.get(name);
+        for (const step of steps) await executeStep(step);
+        return { status: `Ran workflow ${name}.` };
+      } catch (error) {
+        return { status: error.message };
+      }
+    }
+    if (/^list workflows$/i.test(text.trim())) {
+      const names = Object.keys(workflows.list());
+      return {
+        status: names.length
+          ? "Workflows: " + names.join(", ")
+          : "No workflows are saved yet.",
+      };
+    }
     const step = parseLocal(text);
     if (step) {
       try {
-        await executeStep(step);
+        await executeStep(step, { review: false });
         return { status: "Done: " + text };
       } catch (error) {
         return { status: error.message };
@@ -354,11 +420,15 @@ if (!app.requestSingleInstanceLock()) {
   ipcMain.on("audio", (_event, chunk) => {
     if (session) session.audio(Buffer.from(chunk).toString("base64"));
   });
-  ipcMain.handle("settings-get", () => ({
+  const settingsView = () => ({
     hasKey: !!config.apiKey(),
     key: "",
     model: config.model(),
-  }));
+    reviewMode: ["clicks", "never"].includes(config.load().reviewMode)
+      ? config.load().reviewMode
+      : "all",
+  });
+  ipcMain.handle("settings-get", settingsView);
   ipcMain.handle("settings-save", (_event, values) => {
     const changes = {};
     if (typeof values?.key === "string" && values.key.trim()) {
@@ -366,8 +436,10 @@ if (!app.requestSingleInstanceLock()) {
     }
     if (typeof values?.model === "string" && values.model.trim())
       changes.model = values.model.trim();
+    if (["all", "clicks", "never"].includes(values?.reviewMode))
+      changes.reviewMode = values.reviewMode;
     config.save(changes);
-    return { hasKey: !!config.apiKey(), model: config.model() };
+    return settingsView();
   });
   ipcMain.on("hide", () => bar?.hide());
 

@@ -9,7 +9,35 @@
   "main": "app/main.js",
   "scripts": {
     "start": "electron .",
-    "test": "node --test"
+    "test": "node --test",
+    "pack": "electron-builder --dir",
+    "dist": "electron-builder"
+  },
+  "build": {
+    "appId": "app.kryptonsky.desktop",
+    "productName": "KryptonSky",
+    "artifactName": "KryptonSky-${version}-${os}-${arch}.${ext}",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "app/**",
+      "assets/**",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        "nsis",
+        "zip"
+      ],
+      "icon": "assets/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "KryptonSky-${version}-win-${arch}-Setup.${ext}"
+    }
   },
   "engines": {
     "node": ">=22.13.0"
@@ -19,6 +47,7 @@
     "ws": "^8.23.2"
   },
   "devDependencies": {
-    "electron": "^45.7.0"
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.1"
   }
 }

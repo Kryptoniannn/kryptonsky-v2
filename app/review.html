@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Review this action</title>
+    <style>
+      :root {
+        color-scheme: dark;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #07130f;
+        color: #f2f7f4;
+        font-family: "Segoe UI", system-ui, sans-serif;
+        user-select: none;
+      }
+      main {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        padding: 18px;
+        height: 100%;
+        border: 1px solid #1d3a2e;
+        border-radius: 14px;
+      }
+      h1 {
+        margin: 0;
+        font-size: 15px;
+        font-weight: 600;
+      }
+      p {
+        margin: 0;
+        font-size: 13px;
+        line-height: 1.45;
+        color: #cfe4d8;
+      }
+      .detail {
+        padding: 10px 12px;
+        border-radius: 10px;
+        background: #0d1f18;
+        border: 1px solid #1d3a2e;
+        font-size: 13px;
+        word-break: break-word;
+      }
+      .note {
+        font-size: 12px;
+        color: #9db4a8;
+      }
+      .row {
+        margin-top: auto;
+        display: flex;
+        justify-content: flex-end;
+        gap: 8px;
+      }
+      button {
+        padding: 8px 16px;
+        border-radius: 9px;
+        border: 1px solid #1d3a2e;
+        background: #0d1f18;
+        color: #f2f7f4;
+        font-size: 13px;
+        cursor: pointer;
+      }
+      button.allow {
+        background: #10b981;
+        border-color: #10b981;
+        color: #04120c;
+        font-weight: 600;
+      }
+      button:hover {
+        filter: brightness(1.1);
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1 id="title">Review this action</h1>
+      <p>KryptonSky wants to do this on your desktop:</p>
+      <div class="detail" id="detail"></div>
+      <p class="note" id="note">
+        Check the active app before continuing. Esc cancels.
+      </p>
+      <div class="row">
+        <button id="cancel" type="button">Cancel</button>
+        <button id="allow" type="button" class="allow">Allow once</button>
+      </div>
+    </main>
+    <script src="review-panel.js"></script>
+  </body>
+</html>

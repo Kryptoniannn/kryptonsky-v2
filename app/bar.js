@@ -3,6 +3,7 @@ const status = document.getElementById("status");
 const settings = document.getElementById("settings");
 const keyField = document.getElementById("key");
 const modelField = document.getElementById("model");
+const reviewField = document.getElementById("review");
 const saved = document.getElementById("saved");
 
 let busy = false;
@@ -84,8 +85,8 @@ document.getElementById("mic").addEventListener("click", async () => {
   }
 });
 
-document.getElementById("gear").addEventListener("click", async () => {
-  if (!settings.hidden) {
+async function toggleSettings(force) {
+  if (!settings.hidden && force !== true) {
     settings.hidden = true;
     return;
   }
@@ -95,15 +96,22 @@ document.getElementById("gear").addEventListener("click", async () => {
     ? "A key is saved. Paste a new one to replace it."
     : "Paste your Gemini API key";
   modelField.value = current.model;
+  reviewField.value = current.reviewMode;
   saved.textContent = "";
   settings.hidden = false;
   keyField.focus();
-});
+}
+
+document
+  .getElementById("gear")
+  .addEventListener("click", () => toggleSettings());
+window.krypton.onSettings(() => toggleSettings(true));
 
 document.getElementById("save").addEventListener("click", async () => {
   const result = await window.krypton.saveSettings({
     key: keyField.value,
     model: modelField.value,
+    reviewMode: reviewField.value,
   });
   keyField.value = "";
   keyField.placeholder = result.hasKey

@@ -27,6 +27,12 @@
       <input id="key" type="password" autocomplete="off" placeholder="Paste a key to replace the saved one" />
       <label for="model">Live model</label>
       <input id="model" type="text" autocomplete="off" spellcheck="false" />
+      <label for="review">Action approval</label>
+      <select id="review">
+        <option value="all">Ask for every action</option>
+        <option value="clicks">Ask for clicks only</option>
+        <option value="never">Never ask</option>
+      </select>
       <div class="row">
         <button id="save" type="button">Save</button>
         <span id="saved"></span>
