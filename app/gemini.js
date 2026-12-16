@@ -57,6 +57,7 @@ class GeminiLive {
     onText,
     onCalls,
     onInterrupt,
+    onInputText,
     onReady,
     onEnd,
     onError,
@@ -70,6 +71,7 @@ class GeminiLive {
       onText,
       onCalls,
       onInterrupt,
+      onInputText,
       onReady,
       onEnd,
       onError,
@@ -97,11 +99,11 @@ class GeminiLive {
         () => fail("Gemini Live did not answer in time."),
         15000,
       );
-      ws.on("open", () =>
-        ws.send(JSON.stringify(setupMessage(this))),
-      );
+      ws.on("open", () => ws.send(JSON.stringify(setupMessage(this))));
       ws.on("message", (raw) => this.receive(raw));
-      ws.on("error", () => fail("Could not reach Gemini Live. Check your key, network or proxy."));
+      ws.on("error", () =>
+        fail("Could not reach Gemini Live. Check your key, network or proxy."),
+      );
       ws.on("close", () => {
         clearTimeout(timer);
         this.ws = null;
@@ -143,6 +145,9 @@ class GeminiLive {
       }
       if (content.outputTranscription?.text?.trim())
         this.onText?.(content.outputTranscription.text.trim());
+      // What the model heard: shown in the bar so a misheard command is visible.
+      if (content.inputTranscription?.text?.trim())
+        this.onInputText?.(content.inputTranscription.text.trim());
       if (content.interrupted) this.onInterrupt?.();
     }
     if (Array.isArray(event.toolCall?.functionCalls))

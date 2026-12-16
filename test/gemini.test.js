@@ -74,6 +74,7 @@ test("incoming events reach the right callbacks and bad input is ignored", () =>
     onText: (text) => seen.push(["text", text]),
     onCalls: (calls) => seen.push(["calls", calls.length]),
     onInterrupt: () => seen.push(["interrupt"]),
+    onInputText: (text) => seen.push(["heard", text]),
   });
   live.receive(Buffer.from("not json"));
   live.receive(Buffer.from("{}"));
@@ -83,11 +84,14 @@ test("incoming events reach the right callbacks and bad input is ignored", () =>
         serverContent: {
           modelTurn: {
             parts: [
-              { inlineData: { mimeType: "audio/pcm;rate=24000", data: "QQ==" } },
+              {
+                inlineData: { mimeType: "audio/pcm;rate=24000", data: "QQ==" },
+              },
               { text: "hello" },
             ],
           },
           interrupted: true,
+          inputTranscription: { text: "open notepad" },
         },
       }),
     ),
@@ -102,6 +106,7 @@ test("incoming events reach the right callbacks and bad input is ignored", () =>
   assert.deepEqual(seen, [
     ["audio", "QQ=="],
     ["text", "hello"],
+    ["heard", "open notepad"],
     ["interrupt"],
     ["calls", 1],
   ]);

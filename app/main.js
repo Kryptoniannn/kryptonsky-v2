@@ -359,6 +359,7 @@ if (!app.requestSingleInstanceLock()) {
       onAudio: (data) => bar?.webContents.send("audio", data),
       onText: (text) => tell(text),
       onInterrupt: () => bar?.webContents.send("interrupt"),
+      onInputText: (text) => tell("Heard: " + text),
       onCalls: (calls) => answerCalls(calls),
       onEnd: () => {
         clearInterval(live.timer);
