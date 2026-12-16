@@ -22,8 +22,10 @@ Everything below runs locally, with no account and no model:
 | Command | Effect |
 | --- | --- |
 | `open calculator` / `open downloads` | Open an app or a folder |
-| `click` / `double click` / `right click` | Click at the pointer |
-| `scroll down 400` | Scroll under the pointer |
+| `click` / `double click` / `right click` / `middle click` | Click at the pointer |
+| `triple click` / `click 4 times` | Multi-click |
+| `mouse down` / `right mouse up` | Hold or release a button (left, right or middle) |
+| `scroll down 400` / `scroll right 300` | Vertical or horizontal scroll under the pointer |
 | `type Hello` | Type text into the active app |
 | `press ctrl+s` | Send a key chord |
 | `label Look here` | Draw a temporary label on screen |

@@ -8,6 +8,8 @@ module.exports = {
   click: unsupported,
   cursor: () => ({ x: 0, y: 0 }),
   drag: unsupported,
+  mouseDown: unsupported,
+  mouseUp: unsupported,
   move: unsupported,
   press: unsupported,
   scroll: unsupported,

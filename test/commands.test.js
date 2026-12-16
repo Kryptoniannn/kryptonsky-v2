@@ -63,6 +63,22 @@ test("press, type, label, scroll and hide parse exactly", () => {
     dy: 3000,
   });
   assert.deepEqual(parseLocal("click"), { action: "click" });
+  assert.deepEqual(parseLocal("triple click"), { action: "click", count: 3 });
+  assert.deepEqual(parseLocal("click 4 times"), { action: "click", count: 4 });
+  assert.deepEqual(parseLocal("middle click"), { action: "middle_click" });
+  assert.deepEqual(parseLocal("right mouse down"), {
+    action: "mouse_down",
+    button: "right",
+  });
+  assert.deepEqual(parseLocal("mouse up"), {
+    action: "mouse_up",
+    button: "left",
+  });
+  assert.deepEqual(parseLocal("scroll right 300"), {
+    action: "scroll",
+    dy: 0,
+    dx: 300,
+  });
   assert.deepEqual(parseLocal("show numbers"), {
     action: "numbers",
     command: "show",
@@ -94,9 +110,24 @@ test("model steps pass the same shape checks", () => {
   validateSteps([
     { action: "move", x: 10, y: 20 },
     { action: "click", x: 500, y: 250 },
+    { action: "click", x: 500, y: 250, count: 3 },
+    { action: "middle_click", x: 10, y: 10 },
+    { action: "mouse_down", button: "right" },
+    { action: "mouse_up", button: "right" },
     { action: "scroll", dy: 300, x: 100, y: 200 },
+    { action: "scroll", dy: 0, dx: 200 },
+  ]);
+  validateSteps([
+    { action: "drag", x: 1, y: 2, x2: 3, y2: 4, button: "middle" },
     { action: "press", text: "alt+f4" },
   ]);
+  for (const bad of [
+    { action: "click", count: 0 },
+    { action: "click", count: 6 },
+    { action: "mouse_down", button: "thumb" },
+    { action: "scroll", dy: 10, dx: "right" },
+  ])
+    assert.throws(() => validateSteps([bad]), Error, JSON.stringify(bad));
   for (const bad of [
     [],
     [{ action: "run_shell" }],

@@ -27,9 +27,7 @@ const INPUTUNION = koffi.union("KS_INPUTUNION", {
 });
 const INPUT = koffi.struct("KS_INPUT", { type: "uint32", u: INPUTUNION });
 
-const SendInput = user32.func(
-  "uint32_t SendInput(uint32_t, KS_INPUT *, int)",
-);
+const SendInput = user32.func("uint32_t SendInput(uint32_t, KS_INPUT *, int)");
 const SetCursorPos = user32.func("bool SetCursorPos(int, int)");
 const GetCursorPos = user32.func("bool GetCursorPos(_Out_ KS_POINT *)");
 
@@ -42,7 +40,17 @@ const MOUSEEVENTF_LEFTDOWN = 0x0002;
 const MOUSEEVENTF_LEFTUP = 0x0004;
 const MOUSEEVENTF_RIGHTDOWN = 0x0008;
 const MOUSEEVENTF_RIGHTUP = 0x0010;
+const MOUSEEVENTF_MIDDLEDOWN = 0x0020;
+const MOUSEEVENTF_MIDDLEUP = 0x0040;
 const MOUSEEVENTF_WHEEL = 0x0800;
+const MOUSEEVENTF_HWHEEL = 0x1000;
+
+function buttonFlags(button) {
+  if (button === "right") return [MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP];
+  if (button === "middle")
+    return [MOUSEEVENTF_MIDDLEDOWN, MOUSEEVENTF_MIDDLEUP];
+  return [MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP];
+}
 
 const VK = new Map([
   ["enter", 0x0d],
@@ -96,7 +104,9 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 function sendKeyboard(vk, scan, flags) {
   const event = {
     type: 1,
-    u: { ki: { wVk: vk, wScan: scan, dwFlags: flags, time: 0, dwExtraInfo: 0 } },
+    u: {
+      ki: { wVk: vk, wScan: scan, dwFlags: flags, time: 0, dwExtraInfo: 0 },
+    },
   };
   if (SendInput(1, [event], koffi.sizeof(INPUT)) !== 1)
     throw Error("Windows blocked the keyboard input.");
@@ -105,7 +115,16 @@ function sendKeyboard(vk, scan, flags) {
 function sendMouse(flags, data = 0) {
   const event = {
     type: 0,
-    u: { mi: { dx: 0, dy: 0, mouseData: data, dwFlags: flags, time: 0, dwExtraInfo: 0 } },
+    u: {
+      mi: {
+        dx: 0,
+        dy: 0,
+        mouseData: data,
+        dwFlags: flags,
+        time: 0,
+        dwExtraInfo: 0,
+      },
+    },
   };
   if (SendInput(1, [event], koffi.sizeof(INPUT)) !== 1)
     throw Error("Windows blocked the mouse input.");
@@ -123,16 +142,25 @@ function move(point) {
 }
 
 function click(button = "left", count = 1) {
-  const down = button === "right" ? MOUSEEVENTF_RIGHTDOWN : MOUSEEVENTF_LEFTDOWN;
-  const up = button === "right" ? MOUSEEVENTF_RIGHTUP : MOUSEEVENTF_LEFTUP;
+  const [down, up] = buttonFlags(button);
   for (let i = 0; i < count; i++) {
     sendMouse(down);
     sendMouse(up);
   }
 }
 
-function scroll(dy) {
-  sendMouse(MOUSEEVENTF_WHEEL, (-dy) >>> 0);
+// Hold and release separately, so a drag can span several steps.
+function mouseDown(button = "left") {
+  sendMouse(buttonFlags(button)[0]);
+}
+
+function mouseUp(button = "left") {
+  sendMouse(buttonFlags(button)[1]);
+}
+
+function scroll(dy, dx = 0) {
+  if (dy) sendMouse(MOUSEEVENTF_WHEEL, -dy >>> 0);
+  if (dx) sendMouse(MOUSEEVENTF_HWHEEL, -dx >>> 0);
 }
 
 function press(chord) {
@@ -165,9 +193,10 @@ async function type(text) {
   }
 }
 
-async function drag(from, to) {
+async function drag(from, to, button = "left") {
   move(from);
-  sendMouse(MOUSEEVENTF_LEFTDOWN);
+  const [down, up] = buttonFlags(button);
+  sendMouse(down);
   try {
     const steps = 16;
     for (let i = 1; i <= steps; i++) {
@@ -178,8 +207,18 @@ async function drag(from, to) {
       await wait(8);
     }
   } finally {
-    sendMouse(MOUSEEVENTF_LEFTUP);
+    sendMouse(up);
   }
 }
 
-module.exports = { click, cursor, drag, move, press, scroll, type };
+module.exports = {
+  click,
+  cursor,
+  drag,
+  mouseDown,
+  mouseUp,
+  move,
+  press,
+  scroll,
+  type,
+};

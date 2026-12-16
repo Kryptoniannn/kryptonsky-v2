@@ -173,6 +173,27 @@ function parseLocal(raw) {
       x2: Math.min(1000, +match[3]),
       y2: Math.min(1000, +match[4]),
     };
+  if ((match = /^(triple|quadruple) click$/i.exec(text)))
+    return {
+      action: "click",
+      count: match[1].toLowerCase() === "triple" ? 3 : 4,
+    };
+  if ((match = /^click (\d) times?$/i.exec(text)))
+    return { action: "click", count: Math.min(5, Math.max(1, +match[1])) };
+  if (/^middle\s*click$/i.test(text)) return { action: "middle_click" };
+  if ((match = /^(?:(left|right|middle) )?mouse (down|up)$/i.exec(text)))
+    return {
+      action: "mouse_" + match[2].toLowerCase(),
+      button: match[1]?.toLowerCase() ?? "left",
+    };
+  if ((match = /^scroll (left|right)(?:\s+(\d+))?$/i.exec(text)))
+    return {
+      action: "scroll",
+      dy: 0,
+      dx:
+        (match[1] === "left" ? -1 : 1) *
+        (match[2] ? Math.min(3000, Math.max(1, +match[2])) : 600),
+    };
   if (/^show (?:the )?numbers$/i.test(text))
     return { action: "numbers", command: "show" };
   if (/^hide (?:the )?numbers$/i.test(text))
@@ -196,6 +217,9 @@ function validateSteps(steps) {
     "click",
     "double_click",
     "right_click",
+    "middle_click",
+    "mouse_down",
+    "mouse_up",
     "scroll",
     "press",
     "type",
@@ -227,6 +251,22 @@ function validateSteps(steps) {
       throw Error("Missing text");
     if (step.action === "scroll" && !Number.isFinite(step.dy))
       throw Error("Missing scroll amount");
+    if (
+      step.action === "scroll" &&
+      step.dx != null &&
+      !Number.isFinite(step.dx)
+    )
+      throw Error("Missing scroll amount");
+    if (
+      step.count != null &&
+      !(Number.isInteger(step.count) && step.count >= 1 && step.count <= 5)
+    )
+      throw Error("Invalid click count");
+    if (
+      step.button != null &&
+      !["left", "right", "middle"].includes(step.button)
+    )
+      throw Error("Invalid mouse button");
     if (
       ["move", "label"].includes(step.action) &&
       !(position(step.x) && position(step.y))
@@ -279,6 +319,9 @@ const toolDeclaration = {
                 "click",
                 "double_click",
                 "right_click",
+                "middle_click",
+                "mouse_down",
+                "mouse_up",
                 "scroll",
                 "press",
                 "type",
@@ -305,6 +348,21 @@ const toolDeclaration = {
             dy: {
               type: "integer",
               description: "Scroll amount. Positive down.",
+            },
+            dx: {
+              type: "integer",
+              description: "Horizontal scroll amount. Positive right.",
+            },
+            count: {
+              type: "integer",
+              minimum: 1,
+              maximum: 5,
+              description: "Click count, for example 2 or 3.",
+            },
+            button: {
+              type: "string",
+              enum: ["left", "right", "middle"],
+              description: "Mouse button for mouse_down, mouse_up and drag.",
             },
             number: {
               type: "integer",

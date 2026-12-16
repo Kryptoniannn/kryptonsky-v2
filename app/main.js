@@ -235,21 +235,33 @@ if (!app.requestSingleInstanceLock()) {
         return "";
       case "click":
       case "double_click":
-      case "right_click": {
+      case "right_click":
+      case "middle_click": {
         // A click with coordinates goes to that point, not wherever the
         // pointer happens to be.
         if (step.x != null && step.y != null)
           input.move(screenPoint(step.x, step.y));
-        input.click(
-          step.action === "right_click" ? "right" : "left",
-          step.action === "double_click" ? 2 : 1,
-        );
+        const button =
+          step.action === "right_click"
+            ? "right"
+            : step.action === "middle_click"
+              ? "middle"
+              : "left";
+        const count = step.action === "double_click" ? 2 : (step.count ?? 1);
+        input.click(button, count);
         return "";
       }
+      case "mouse_down":
+      case "mouse_up":
+        if (step.x != null && step.y != null)
+          input.move(screenPoint(step.x, step.y));
+        if (step.action === "mouse_down") input.mouseDown(step.button);
+        else input.mouseUp(step.button);
+        return "";
       case "scroll":
         if (step.x != null && step.y != null)
           input.move(screenPoint(step.x, step.y));
-        input.scroll(step.dy);
+        input.scroll(step.dy, step.dx);
         return "";
       case "type":
         await input.type(step.text);
@@ -281,6 +293,7 @@ if (!app.requestSingleInstanceLock()) {
         await input.drag(
           screenPoint(step.x, step.y),
           screenPoint(step.x2, step.y2),
+          step.button ?? "left",
         );
         return "";
       }
