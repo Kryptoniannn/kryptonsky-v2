@@ -20,6 +20,8 @@ test("open accepts plain app names and folders, never paths or executables", () 
     "open C:\\Apps\\Code.exe",
     "open https://example.com",
     "open ../secret",
+    "open notepad and type hello",
+    "open calc then click",
   ])
     assert.equal(parseLocal(input), null, input);
 });
@@ -82,6 +84,7 @@ test("press, type, label, scroll and hide parse exactly", () => {
   assert.deepEqual(parseLocal("double click"), { action: "double_click" });
   assert.deepEqual(parseLocal("right click"), { action: "right_click" });
   assert.deepEqual(parseLocal("hide"), { action: "hide" });
+  assert.deepEqual(parseLocal("show log"), { action: "log" });
   assert.equal(parseLocal("write a poem"), null);
   assert.equal(parseLocal("click and type"), null);
 });

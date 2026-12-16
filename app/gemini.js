@@ -38,6 +38,21 @@ const toolResponseMessage = (responses) => ({
   toolResponse: { functionResponses: responses },
 });
 
+// Gemini sends args as an object; some wires send a JSON string. Accept both.
+function callArguments(call) {
+  const raw = call?.args;
+  if (raw == null) return {};
+  if (typeof raw === "string") {
+    try {
+      return JSON.parse(raw || "{}");
+    } catch {
+      throw Error("Invalid tool arguments.");
+    }
+  }
+  if (typeof raw === "object") return raw;
+  throw Error("Invalid tool arguments.");
+}
+
 // One call from the model becomes one functionResponse with its string output.
 function callResponse(call, output) {
   return {
@@ -182,6 +197,7 @@ class GeminiLive {
 module.exports = {
   GeminiLive,
   audioMessage,
+  callArguments,
   callResponse,
   endpoint,
   frameMessage,

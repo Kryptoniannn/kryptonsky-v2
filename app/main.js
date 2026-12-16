@@ -7,15 +7,17 @@ const {
   ipcMain,
   nativeImage,
   screen,
+  shell,
 } = require("electron");
 const path = require("node:path");
 const { setTimeout: delay } = require("node:timers/promises");
 const config = require("./config");
+const log = require("./log");
 const input = require("./input");
 const { focusApp, openApp } = require("./launcher");
 const { parseLocal, toolDeclaration, validateSteps } = require("./commands");
 const { invokeControl, listControls } = require("./controls");
-const { GeminiLive, callResponse } = require("./gemini");
+const { GeminiLive, callArguments, callResponse } = require("./gemini");
 const { capturePrimary } = require("./screen");
 const { askReview } = require("./review-window");
 const { describe, shouldAsk } = require("./policy");
@@ -30,6 +32,7 @@ if (!app.requestSingleInstanceLock()) {
   let tray;
   let overlayTimer;
   let session;
+  let lastCall = "";
   let numbers = null;
   let numbersTimer;
 
@@ -212,6 +215,7 @@ if (!app.requestSingleInstanceLock()) {
       title: "Review this action",
       detail: describe(step),
     });
+    log.info("review", { action: step.action, allowed });
     if (!allowed) throw Error("Action cancelled by the user.");
   }
 
@@ -219,12 +223,15 @@ if (!app.requestSingleInstanceLock()) {
   // person typed themselves runs directly; model and replay steps are gated.
   async function executeStep(step, { review = true } = {}) {
     if (review) await gate(step);
+    log.debug("step", { action: step.action });
     switch (step.action) {
       case "open":
         await openApp(step.app);
+        log.info("opened app", { app: step.app });
         return "";
       case "focus":
         await focusApp(step.app);
+        log.info("focused app", { app: step.app });
         return "";
       case "click":
       case "double_click":
@@ -248,6 +255,9 @@ if (!app.requestSingleInstanceLock()) {
         return "";
       case "hide":
         bar?.hide();
+        return "";
+      case "log":
+        await shell.openPath(log.file());
         return "";
       case "label":
         mark(step.text, step.x, step.y);
@@ -321,10 +331,16 @@ if (!app.requestSingleInstanceLock()) {
     }
     const step = parseLocal(text);
     if (step) {
+      log.info("command", { text: text.slice(0, 200) });
       try {
         await executeStep(step, { review: false });
+        log.info("command done", { action: step.action });
         return { status: "Done: " + text };
       } catch (error) {
+        log.warn("command failed", {
+          action: step.action,
+          message: error.message,
+        });
         return { status: error.message };
       }
     }
@@ -364,15 +380,21 @@ if (!app.requestSingleInstanceLock()) {
       onEnd: () => {
         clearInterval(live.timer);
         if (session === live) session = null;
+        log.info("session end");
         tell("Gemini session ended.");
       },
-      onError: (message) => tell(message),
+      onError: (message) => {
+        log.warn("session error", { message });
+        tell(message);
+      },
     });
     session = live;
+    log.info("session start", { model: config.model() });
     try {
       await live.connect();
     } catch (error) {
       session = null;
+      log.error("session connect failed", { message: error.message });
       return { ok: false, status: error.message };
     }
     // Live screen: the model sees the screen about once a second while the
@@ -396,11 +418,21 @@ if (!app.requestSingleInstanceLock()) {
     for (const call of calls) {
       let output;
       try {
-        const args = JSON.parse(call.args ?? "{}");
-        output = (await runSteps(args.steps ?? args)) || "Done";
+        const args = callArguments(call);
+        // The same call twice in a row already ran: never repeat input.
+        const signature = call.name + ":" + JSON.stringify(args);
+        log.info("tool call", { call: signature.slice(0, 300) });
+        if (signature === lastCall)
+          output =
+            "This action already ran. Do not repeat it; check the screen.";
+        else {
+          lastCall = signature;
+          output = (await runSteps(args.steps ?? args)) || "Done";
+        }
       } catch (error) {
         output = "Rejected: " + error.message;
       }
+      log.info("tool result", { output: String(output).slice(0, 300) });
       responses.push(callResponse(call, output));
     }
     if (session !== live) return;
@@ -445,6 +477,7 @@ if (!app.requestSingleInstanceLock()) {
   ipcMain.on("hide", () => bar?.hide());
 
   app.whenReady().then(() => {
+    log.info("app start", { version: app.getVersion() });
     config.migrate();
     makeBar();
     makeOverlay();
@@ -456,6 +489,17 @@ if (!app.requestSingleInstanceLock()) {
       showBar();
     }
   });
+
+  process.on("unhandledRejection", (reason) =>
+    log.error("unhandled rejection", {
+      message: String(reason?.message ?? reason).slice(0, 300),
+    }),
+  );
+  process.on("uncaughtException", (error) =>
+    log.error("uncaught exception", {
+      message: String(error?.message ?? error).slice(0, 300),
+    }),
+  );
 
   app.on("window-all-closed", () => {});
   app.on("will-quit", () => {

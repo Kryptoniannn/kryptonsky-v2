@@ -100,8 +100,7 @@ function chordParts(raw) {
     .trim()
     .split("+")
     .map((part, index, all) => {
-      if (index === all.length - 1)
-        return KEY_ALIASES.get(part) ?? part;
+      if (index === all.length - 1) return KEY_ALIASES.get(part) ?? part;
       return MODIFIERS.get(part) ?? part;
     });
 }
@@ -135,8 +134,14 @@ function parseLocal(raw) {
   if (!text) return null;
   let match;
 
-  if ((match = /^open\s+(?:the\s+|my\s+)?(.+?)(?:\s+(?:app|folder))?$/i.exec(text))) {
+  if (
+    (match = /^open\s+(?:the\s+|my\s+)?(.+?)(?:\s+(?:app|folder))?$/i.exec(
+      text,
+    ))
+  ) {
     const name = match[1].trim().toLowerCase();
+    // A compound request ("open notepad and type hello") belongs to the model.
+    if (/\b(?:and|then)\b/.test(name)) return null;
     if (/^[\p{L}\p{N} .&'’+\-()]{2,64}$/u.test(name) && !/\.exe$/i.test(name))
       return { action: "open", app: name };
     return null;
@@ -151,11 +156,16 @@ function parseLocal(raw) {
   }
   if (/^(?:hide|close|dismiss|stop)(?:\s+(?:the\s+)?bar)?$/i.test(text))
     return { action: "hide" };
+  if (/^show (?:the )?log$/i.test(text)) return { action: "log" };
   if ((match = /^scroll\s+(up|down)(?:\s+(\d+))?$/i.exec(text))) {
     const amount = match[2] ? Math.min(3000, Math.max(1, +match[2])) : 600;
     return { action: "scroll", dy: match[1] === "up" ? -amount : amount };
   }
-  if ((match = /^drag\s+(\d{1,3})\s+(\d{1,3})\s+(\d{1,3})\s+(\d{1,3})$/i.exec(text)))
+  if (
+    (match = /^drag\s+(\d{1,3})\s+(\d{1,3})\s+(\d{1,3})\s+(\d{1,3})$/i.exec(
+      text,
+    ))
+  )
     return {
       action: "drag",
       x: Math.min(1000, +match[1]),
@@ -193,6 +203,7 @@ function validateSteps(steps) {
     "drag",
     "wait",
     "hide",
+    "log",
   ]);
   const position = (n) =>
     typeof n === "number" && Number.isFinite(n) && n >= 0 && n <= 1000;
@@ -204,7 +215,8 @@ function validateSteps(steps) {
         throw Error("Missing app name");
       if (
         !/^[\p{L}\p{N} .&'’+\-()]{2,64}$/u.test(step.app) ||
-        /\.exe$/i.test(step.app)
+        /\.exe$/i.test(step.app) ||
+        /\b(?:and|then)\b/i.test(step.app)
       )
         throw Error("Unsupported app");
     }
@@ -214,11 +226,19 @@ function validateSteps(steps) {
       throw Error("Missing text");
     if (step.action === "scroll" && !Number.isFinite(step.dy))
       throw Error("Missing scroll amount");
-    if (["move", "label"].includes(step.action) && !(position(step.x) && position(step.y)))
+    if (
+      ["move", "label"].includes(step.action) &&
+      !(position(step.x) && position(step.y))
+    )
       throw Error("Missing position");
     if (
       step.action === "drag" &&
-      !(position(step.x) && position(step.y) && position(step.x2) && position(step.y2))
+      !(
+        position(step.x) &&
+        position(step.y) &&
+        position(step.x2) &&
+        position(step.y2)
+      )
     )
       throw Error("Missing drag points");
   }
@@ -274,7 +294,10 @@ const toolDeclaration = {
               description:
                 "Text to type, a key chord for press (for example ctrl+s, alt+f4, f5) or a label.",
             },
-            dy: { type: "integer", description: "Scroll amount. Positive down." },
+            dy: {
+              type: "integer",
+              description: "Scroll amount. Positive down.",
+            },
           },
         },
       },

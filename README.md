@@ -30,9 +30,17 @@ Everything below runs locally, with no account and no model:
 | `show numbers` / `click 3` / `hide numbers` | Number the front window's controls, then pick one |
 | `save workflow NAME: open calculator; type hello` | Save a sequence of built-in commands |
 | `run workflow NAME` / `list workflows` / `delete workflow NAME` | Replay or manage workflows |
+| `show log` | Open the log file |
 | `hide` | Hide the bar |
 
 Sensitive actions (clicks, typing, dragging, most key chords) can ask for approval first. Choose **Ask for every action**, **Ask for clicks only** or **Never ask** in the settings panel (⚙).
+
+## Logs
+
+Every session, tool call, review decision and error is written as one JSON
+line per entry to `%APPDATA%\KryptonSky\logs\kryptonsky.log` (rotated at 2 MB).
+Type `show log` in the bar to open it. Set `KRYPTONSKY_DEBUG=1` before launch
+for per-step detail. No API keys are ever written.
 
 ## Test
 
