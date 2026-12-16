@@ -364,6 +364,12 @@ const toolDeclaration = {
               enum: ["left", "right", "middle"],
               description: "Mouse button for mouse_down, mouse_up and drag.",
             },
+            ms: {
+              type: "integer",
+              minimum: 100,
+              maximum: 5000,
+              description: "Milliseconds to wait, for the wait action.",
+            },
             number: {
               type: "integer",
               minimum: 1,

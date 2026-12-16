@@ -239,19 +239,18 @@ if (!app.requestSingleInstanceLock()) {
       case "middle_click": {
         // A click with coordinates goes to that point, not wherever the
         // pointer happens to be, and snaps onto the real control there.
+        let target = null;
         if (step.x != null && step.y != null) {
           const raw = screenPoint(step.x, step.y);
           const snapped = await snapPoint(raw);
-          if (snapped) {
+          target = snapped ?? raw;
+          if (snapped)
             log.info("click snapped", {
               name: snapped.name,
               from: [raw.x, raw.y],
               to: [snapped.x, snapped.y],
             });
-            input.move(snapped);
-          } else {
-            input.move(raw);
-          }
+          input.move(target);
         }
         const button =
           step.action === "right_click"
@@ -261,7 +260,9 @@ if (!app.requestSingleInstanceLock()) {
               : "left";
         const count = step.action === "double_click" ? 2 : (step.count ?? 1);
         input.click(button, count);
-        return "";
+        return target
+          ? `Clicked${target.name ? ' "' + target.name + '"' : ""} at ${target.x},${target.y}.`
+          : "Clicked at the pointer.";
       }
       case "mouse_down":
       case "mouse_up":
@@ -281,9 +282,11 @@ if (!app.requestSingleInstanceLock()) {
       case "press":
         input.press(step.text);
         return "";
-      case "wait":
-        await delay(400);
+      case "wait": {
+        const ms = Math.min(5000, Math.max(100, Number(step.ms) || 400));
+        await delay(ms);
         return "";
+      }
       case "hide":
         bar?.hide();
         return "";
@@ -298,9 +301,11 @@ if (!app.requestSingleInstanceLock()) {
           command: step.number ? "click" : "show",
           number: step.number,
         });
-      case "move":
-        input.move(screenPoint(step.x, step.y));
-        return "";
+      case "move": {
+        const at = screenPoint(step.x, step.y);
+        input.move(at);
+        return `Pointer at ${at.x},${at.y}.`;
+      }
       case "drag": {
         await input.drag(
           screenPoint(step.x, step.y),
@@ -398,14 +403,35 @@ if (!app.requestSingleInstanceLock()) {
     };
   }
 
+  // Keys and clicks go to the focused window. The bar is usually focused,
+  // so it steps aside for the action and comes back afterwards.
+  async function withFocusReleased(task, { restore = true } = {}) {
+    const release =
+      !!bar && !bar.isDestroyed() && bar.isVisible() && bar.isFocused();
+    if (release) {
+      bar.hide();
+      await delay(150);
+    }
+    try {
+      return await task();
+    } finally {
+      if (release && restore && bar && !bar.isDestroyed()) showBar();
+    }
+  }
+
   async function runSteps(steps) {
     validateSteps(steps);
-    const notes = [];
-    for (const step of steps) {
-      const note = await executeStep(step);
-      if (note) notes.push(note);
-    }
-    return notes.join(" ");
+    return withFocusReleased(
+      async () => {
+        const notes = [];
+        for (const step of steps) {
+          const note = await executeStep(step);
+          if (note) notes.push(note);
+        }
+        return notes.join(" ");
+      },
+      { restore: !steps.some((step) => step.action === "hide") },
+    );
   }
 
   async function run(text) {
@@ -444,9 +470,12 @@ if (!app.requestSingleInstanceLock()) {
     if (step) {
       log.info("command", { text: text.slice(0, 200) });
       try {
-        await executeStep(step, { review: false });
+        const note = await withFocusReleased(
+          () => executeStep(step, { review: false }),
+          { restore: step.action !== "hide" },
+        );
         log.info("command done", { action: step.action });
-        return { status: "Done: " + text };
+        return { status: note || "Done: " + text };
       } catch (error) {
         log.warn("command failed", {
           action: step.action,
